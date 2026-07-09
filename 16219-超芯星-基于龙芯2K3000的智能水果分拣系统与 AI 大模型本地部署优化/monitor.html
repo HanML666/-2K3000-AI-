@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>龙芯1C102 双串口监控</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Segoe UI','Microsoft YaHei',sans-serif;background:#0b0e17;color:#e0e0e0;padding:16px;min-height:100vh}
+
+/* ===== 全局标题 ===== */
+h1{font-size:20px;text-align:center;margin-bottom:4px;
+   background:linear-gradient(135deg,#fc5c7d,#6a82fb);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.subtitle{text-align:center;font-size:12px;color:#445;margin-bottom:12px}
+
+/* ===== 黄金比例顶部横列 ===== */
+.top-bar{display:flex;gap:0;max-width:1400px;margin:0 auto 14px auto;height:340px;border-radius:14px;overflow:hidden;background:#131b2e;border:1px solid #1e2a45}
+@media(max-width:960px){.top-bar{flex-direction:column;height:auto}}
+
+/* --- 左: 时钟 (黄金分割 0.236) --- */
+.tb-clock{width:23.6%;padding:18px;display:flex;flex-direction:column;background:linear-gradient(180deg,#1a2440,#131b2e);border-right:1px solid #1e2a45}
+@media(max-width:960px){.tb-clock{width:100%;border-right:none;border-bottom:1px solid #1e2a45}}
+.tb-clock .clk-time{font-size:42px;font-weight:700;font-family:Consolas,monospace;color:#e0e0e0;text-align:center;padding:6px 0;letter-spacing:2px}
+.tb-clock .clk-date{font-size:13px;color:#667;text-align:center;margin-bottom:10px}
+.tb-clock .clk-sensors{display:flex;flex-direction:column;gap:5px;flex:1}
+.tb-clock .clk-row{display:flex;align-items:center;gap:6px;font-size:13px;padding:5px 8px;background:#0b0e17;border-radius:8px;color:#889;border-left:3px solid #2a3555;transition:all .3s}
+.tb-clock .clk-row .clk-v{font-weight:600;margin-left:auto}
+.tb-clock .clk-row.temp{color:#2ecc71;border-left-color:#2ecc71}
+.tb-clock .clk-row.temp.warm{color:#f39c12;border-left-color:#f39c12}
+.tb-clock .clk-row.temp.hot{color:#e74c3c;border-left-color:#e74c3c}
+.tb-clock .clk-row.danger{color:#e74c3c;border-left-color:#e74c3c;background:#1f0a0a}
+.tb-clock .clk-row.warn{color:#f39c12;border-left-color:#f39c12;background:#1f1400}
+.tb-clock .clk-row.safe{color:#2ecc71;border-left-color:#2ecc71}
+
+/* --- 中: 聊天 (黄金分割 0.618) --- */
+.tb-chat{width:47.6%;display:flex;flex-direction:column;border-right:1px solid #1e2a45}
+@media(max-width:960px){.tb-chat{width:100%;border-right:none;border-bottom:1px solid #1e2a45;height:300px}}
+.tb-chat .ch-hd{padding:8px 14px;border-bottom:1px solid #1e2a45;display:flex;align-items:center;justify-content:space-between;flex-shrink:0;background:#1a2440}
+.tb-chat .ch-hd span{font-size:13px;font-weight:600}
+.tb-chat .ch-hd .ch-actions{display:flex;gap:4px}
+.tb-chat .ch-hd .ch-actions button{background:none;border:1px solid #2a3555;color:#667;width:26px;height:26px;border-radius:5px;cursor:pointer;font-size:11px;transition:all .15s}
+.tb-chat .ch-hd .ch-actions button:hover{background:#1e2a45;color:#e0e0e0}
+.tb-chat .ch-body{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.tb-chat .ch-body::-webkit-scrollbar{width:3px}
+.tb-chat .ch-body::-webkit-scrollbar-track{background:transparent}
+.tb-chat .ch-body::-webkit-scrollbar-thumb{background:#2a3555;border-radius:3px}
+.tb-chat .ch-body .ch-welcome{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;color:#556;gap:8px}
+.tb-chat .ch-body .ch-welcome .icon{font-size:2.2rem}
+.tb-chat .ch-body .ch-welcome p{font-size:12px;max-width:280px}
+.tb-chat .ch-input-row{padding:7px 10px;border-top:1px solid #1e2a45;display:flex;gap:5px;flex-shrink:0;background:#0b0e17}
+.tb-chat .ch-input-row textarea{flex:1;padding:6px 10px;border:1px solid #2a3555;border-radius:16px;font-size:12px;font-family:inherit;resize:none;background:#131b2e;color:#e0e0e0;outline:none;max-height:60px}
+.tb-chat .ch-input-row textarea:focus{border-color:#6a82fb}
+.tb-chat .ch-input-row textarea::placeholder{color:#445}
+.tb-chat .ch-input-row button{width:34px;height:34px;border-radius:50%;border:none;background:linear-gradient(135deg,#6a82fb,#fc5c7d);color:#fff;font-size:14px;cursor:pointer;flex-shrink:0}
+.tb-chat .ch-input-row button:hover{box-shadow:0 2px 12px rgba(106,130,251,0.5)}
+.tb-chat .ch-input-row button:disabled{opacity:0.3;cursor:not-allowed}
+
+/* --- 右: 快捷操作 (黄金分割 0.146) --- */
+.tb-quick{width:28.8%;padding:14px;display:flex;flex-direction:column;gap:8px}
+@media(max-width:960px){.tb-quick{width:100%}}
+.tb-quick .qb-title{font-size:12px;color:#667;text-align:center}
+.tb-quick .qb-btns{display:flex;flex-direction:column;gap:5px}
+.tb-quick .qb-btns button{padding:8px;font-size:12px;border-radius:8px;border:1px solid #2a3555;background:#0b0e17;color:#889;cursor:pointer;transition:all .15s;text-align:center}
+.tb-quick .qb-btns button:hover{background:#1e2a45;color:#e0e0e0;border-color:#6a82fb}
+.tb-quick .qb-status{flex:1;display:flex;flex-direction:column;gap:4px}
+.tb-quick .qb-status .qs-row{font-size:11px;padding:4px 8px;background:#0b0e17;border-radius:6px;color:#556;display:flex;justify-content:space-between}
+.tb-quick .qb-status .qs-row.ok{color:#2ecc71}
+.tb-quick .qb-status .qs-row.alarm{color:#e74c3c;font-weight:600}
+
+/* ===== 报警弹窗 ===== */
+.alarm-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:2000;justify-content:center;align-items:center;animation:alarmPulse 1s infinite}
+.alarm-overlay.show{display:flex}
+@keyframes alarmPulse{0%,100%{opacity:1}50%{opacity:0.97}}
+.alarm-box{max-width:700px;width:90%;background:#1f0a0a;border:3px solid #e74c3c;border-radius:20px;padding:32px;text-align:center;box-shadow:0 0 80px rgba(231,76,60,0.3)}
+.alarm-box .al-icon{font-size:72px;margin-bottom:8px}
+.alarm-box .al-title{font-size:48px;font-weight:900;color:#e74c3c;margin-bottom:4px;letter-spacing:4px}
+.alarm-box .al-sub{font-size:18px;color:#f39c12;margin-bottom:16px}
+.alarm-box .al-steps{text-align:left;background:#0b0e17;border-radius:12px;padding:16px 20px;margin-bottom:14px;font-size:14px;line-height:1.8;color:#e0e0e0}
+.alarm-box .al-steps b{color:#e74c3c}
+.alarm-box .al-btn{padding:12px 40px;font-size:18px;font-weight:700;border:none;border-radius:12px;cursor:pointer;background:linear-gradient(135deg,#e74c3c,#c0392b);color:#fff;transition:all .2s}
+.alarm-box .al-btn:hover{transform:scale(1.05);box-shadow:0 8px 30px rgba(231,76,60,0.5)}
+.alarm-box .al-btn.ok-btn{background:linear-gradient(135deg,#2ecc71,#27ae60)}
+
+/* ===== 聊天消息样式 ===== */
+.ch-msg{display:flex;gap:8px;max-width:92%;animation:chFade .3s ease}
+@keyframes chFade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.ch-msg.user{align-self:flex-end;flex-direction:row-reverse}
+.ch-msg.ai{align-self:flex-start}
+.ch-msg .ch-av{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0}
+.ch-msg.user .ch-av{background:linear-gradient(135deg,#6a82fb,#8b5cf6);color:#fff}
+.ch-msg.ai .ch-av{background:linear-gradient(135deg,#2ecc71,#27ae60);color:#fff}
+.ch-msg .ch-bb{padding:6px 10px;border-radius:8px;font-size:12px;line-height:1.5;word-break:break-word;white-space:pre-wrap}
+.ch-msg.user .ch-bb{background:#1a2a4a;border-bottom-right-radius:2px}
+.ch-msg.ai .ch-bb{background:#0b0e17;border:1px solid #1e2a45;border-bottom-left-radius:2px}
+.ch-msg.typing .ch-bb::after{content:'▊';animation:chBlink .8s infinite}
+@keyframes chBlink{50%{opacity:0}}
+
+/* ===== API 设置弹窗 ===== */
+.api-modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.7);justify-content:center;align-items:center;z-index:3000}
+.api-modal.show{display:flex}
+.api-modal .am-box{background:#131b2e;border:1px solid #2a3555;padding:24px;border-radius:16px;width:90%;max-width:380px;display:flex;flex-direction:column;gap:12px}
+.api-modal h3{font-size:15px;color:#e0e0e0}
+.api-modal label{font-size:12px;color:#667}
+.api-modal input,.api-modal select{background:#0b0e17;border:1px solid #2a3555;border-radius:8px;color:#e0e0e0;padding:9px 12px;font-size:13px;outline:none}
+.api-modal input:focus,.api-modal select:focus{border-color:#6a82fb}
+.api-modal .hint{font-size:11px;color:#556}
+.api-modal .hint a{color:#6a82fb}
+.api-modal .am-actions{display:flex;gap:8px;justify-content:flex-end}
+.api-modal .am-actions button{padding:8px 18px;border-radius:8px;font-size:12px;cursor:pointer;border:1px solid #2a3555;background:transparent;color:#e0e0e0;transition:all .15s}
+.api-modal .am-actions button:hover{background:#1e2a45}
+.api-modal .am-actions button.am-save{background:linear-gradient(135deg,#6a82fb,#fc5c7d);border:none;color:#fff;font-weight:600}
+
+/* ===== 原监控页面样式 ===== */
+.row{display:flex;gap:14px;max-width:1400px;margin:0 auto}
+.col{flex:1;min-width:0}
+@media(max-width:960px){.row{flex-direction:column}}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#131b2e;padding:8px 14px;border-radius:10px;border:1px solid #1e2a45;margin-bottom:10px}
+.toolbar label{font-size:11px;color:#667}
+.toolbar input{background:#0b0e17;border:1px solid #2a3555;border-radius:4px;color:#e0e0e0;padding:3px 6px;font-size:12px;outline:none;width:60px}
+.toolbar select{background:#0b0e17;border:1px solid #2a3555;border-radius:4px;color:#e0e0e0;padding:3px 4px;font-size:12px;outline:none}
+.btn{padding:4px 14px;border:none;border-radius:5px;font-size:12px;font-weight:600;cursor:pointer;transition:all .3s}
+.btn-c{background:linear-gradient(135deg,#6a82fb,#fc5c7d);color:#fff}
+.btn-c:hover{box-shadow:0 4px 20px rgba(106,130,251,0.4)}
+.btn-d{background:#445;color:#fff}
+.btn-d:hover{background:#556}
+.btn:disabled{opacity:0.3;cursor:not-allowed}
+.st{display:flex;align-items:center;gap:5px;font-size:11px;color:#667}
+.st .dot{width:7px;height:7px;border-radius:50%;background:#e74c3c;transition:all .3s}
+.st .dot.on{background:#2ecc71;box-shadow:0 0 10px #2ecc71}
+.col-header{font-size:12px;margin-bottom:8px;text-align:center;padding:6px;background:#131b2e;border-radius:6px;color:#667}
+.card{background:#131b2e;border-radius:12px;padding:12px;margin-bottom:8px;border:1px solid #1e2a45}
+.card h3{font-size:12px;color:#667;margin-bottom:6px}
+.th-r{display:flex;gap:8px}
+.th-i{flex:1;text-align:center;background:#0b0e17;border-radius:6px;padding:6px}
+.th-i .v{font-size:24px;font-weight:700}
+.th-i .v.g{color:#2ecc71}
+.th-i .v.b{color:#6a82fb}
+.th-i .l{font-size:10px;color:#445;margin-top:2px}
+.yb{text-align:center;background:#0b0e17;border-radius:6px;padding:8px}
+.yb .fr{font-size:26px;font-weight:700}
+.yb .fr.n{color:#445}
+.yb .fr.a{color:#e74c3c}
+.yb .fr.bn{color:#f1c40f}
+.yb .fr.o{color:#ff8c00}
+.yb .d{font-size:10px;color:#667;margin-top:2px}
+.cr{display:flex;gap:5px;text-align:center}
+.cr .c{flex:1;background:#0b0e17;border-radius:5px;padding:5px}
+.cr .c .n{font-size:18px;font-weight:700}
+.cr .c .l{font-size:9px;color:#445}
+.lb{background:#0b0e17;border-radius:5px;padding:5px}
+.lh{font-size:10px;color:#667;display:flex;justify-content:space-between;margin-bottom:2px}
+.lh button{background:none;border:1px solid #2a3555;color:#556;padding:1px 6px;border-radius:3px;cursor:pointer;font-size:9px}
+.lh button:hover{background:#1e2a45;color:#667}
+.lg{height:80px;overflow-y:auto;font-family:Consolas,monospace;font-size:10px;color:#556;line-height:1.4}
+.lg .ts{color:#2a3555;margin-right:3px}
+.sensor-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+@media(max-width:540px){.sensor-row{grid-template-columns:1fr}}
+.sensor-card{border-radius:14px;padding:16px;text-align:center;transition:all .4s;background:#131b2e;border:1px solid #1e2a45;position:relative;overflow:hidden}
+.sensor-card .icon{font-size:28px;margin-bottom:2px}
+.sensor-card .label{font-size:11px;color:#667;letter-spacing:1px}
+.sensor-card .value{font-size:36px;font-weight:700;margin:4px 0;transition:all .4s}
+.sensor-card .sub{font-size:11px;color:#556}
+.sensor-card .extra{font-size:10px;color:#445;margin-top:4px;display:flex;justify-content:center;gap:12px}
+.flame-card .value{color:#445}
+.flame-card.active{border-color:#e74c3c;background:#1f0a0a}
+.flame-card.active .value{color:#e74c3c}
+.flame-card.active::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#e74c3c,#f39c12);animation:pulse1 1.5s infinite}
+@keyframes pulse1{0%,100%{opacity:1}50%{opacity:0.4}}
+.shake-card .value{color:#445}
+.shake-card.active{border-color:#f39c12;background:#1f1400}
+.shake-card.active .value{color:#f39c12}
+.shake-card.active::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,#f39c12,#e67e22);animation:pulse2 0.3s infinite}
+@keyframes pulse2{0%,100%{opacity:1}50%{opacity:0.4}}
+.buzz-card .value{color:#445}
+.buzz-card.on{border-color:#2ecc71;background:#0a1f0a}
+.buzz-card.on .value{color:#2ecc71}
+.chart-card{background:#131b2e;border-radius:12px;padding:12px;border:1px solid #1e2a45;margin-bottom:8px}
+.chart-card .ch-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.chart-card .ch-h h3{font-size:12px;color:#667;font-weight:400}
+.chart-card .ch-h .st{font-size:10px;color:#445;display:flex;gap:10px}
+.dot-c{display:inline-block;width:7px;height:7px;border-radius:50%}
+.d-f{background:#e74c3c}
+.d-s{background:#f39c12}
+.chart-wrap{height:130px}
+.history-section{margin-top:6px}
+.history-section .h-l{font-size:10px;color:#445;margin-bottom:2px;display:flex;justify-content:space-between}
+.history-bars{display:flex;gap:2px;height:20px;align-items:flex-end}
+.history-bars .bar{flex:1;border-radius:2px 2px 0 0;min-height:3px;transition:all .4s;background:#1e2a45}
+.history-bars .bar.fire{background:#e74c3c;height:100%}
+.history-bars .bar.shake{background:#f39c12;height:100%}
+.history-bars .bar.safe{background:#2ecc71;height:25%}
+.lg::-webkit-scrollbar,.history-bars::-webkit-scrollbar{width:3px;height:3px}
+.lg::-webkit-scrollbar-track{background:transparent}
+.lg::-webkit-scrollbar-thumb{background:#2a3555;border-radius:3px}
+</style>
+</head>
+<body>
+
+<h1>🧠 龙芯1C102 双串口监控</h1>
+<p class="subtitle">左: 分拣监控 · 右: 环境监控</p>
+
+<!-- ===== 黄金比例顶部横列 ===== -->
+<div class="top-bar">
+  <!-- 左: 时钟 + 传感器 (黄金分割 0.236) -->
+  <div class="tb-clock">
+    <div class="clk-time" id="tbClock">--:--:--</div>
+    <div class="clk-date" id="tbDate">----年--月--日 周-</div>
+    <div class="clk-sensors">
+      <div class="clk-row safe" id="tbRowTemp"><span>🌡️</span>温度<span class="clk-v" id="tbValTemp">--°C</span></div>
+      <div class="clk-row safe" id="tbRowHumi"><span>💧</span>湿度<span class="clk-v" id="tbValHumi">--%</span></div>
+      <div class="clk-row safe" id="tbRowFlame"><span>🔥</span>火焰<span class="clk-v" id="tbValFlame">安全</span></div>
+      <div class="clk-row safe" id="tbRowShake"><span>💥</span>振动<span class="clk-v" id="tbValShake">安全</span></div>
+      <div class="clk-row safe" id="tbRowFruit"><span>📦</span>识别<span class="clk-v" id="tbValFruit">---</span></div>
+      <div class="clk-row safe" id="tbRowConn"><span>🔌</span>串口<span class="clk-v" id="tbValConn">未连接</span></div>
+    </div>
+  </div>
+
+  <!-- 中: AI 聊天 (黄金分割 0.618) -->
+  <div class="tb-chat">
+    <div class="ch-hd">
+      <span>🤖 DeepSeek AI 安全助手</span>
+      <div class="ch-actions">
+        <button id="tbApiBtn" title="API设置">⚙️</button>
+        <button id="tbClrBtn" title="清空" style="color:#e74c3c">🗑</button>
+      </div>
+    </div>
+    <div class="ch-body" id="tbBody">
+      <div class="ch-welcome">
+        <div class="icon">🛡️</div>
+        <p>能读取传感器数据的 AI 安全助手。<br>点击 ⚙️ 设置 API Key 后开始对话。</p>
+      </div>
+    </div>
+    <div class="ch-input-row">
+      <textarea id="tbInput" rows="1" placeholder="输入问题… 或点击右侧快捷按钮…" disabled></textarea>
+      <button id="tbSend" disabled>➤</button>
+    </div>
+  </div>
+
+  <!-- 右: 快捷按钮 + 状态 (黄金分割 0.146) -->
+  <div class="tb-quick">
+    <div class="qb-title">⚡ 快捷操作</div>
+    <div class="qb-btns">
+      <button id="tbBtnA">📊 分析当前数据</button>
+      <button id="tbBtnR">📋 生成安全报告</button>
+      <button id="tbBtnAdv">💡 运维建议</button>
+    </div>
+    <div class="qb-status">
+      <div class="qs-row ok" id="tbStatusTemp">🌡️ 温度 <span>--°C</span></div>
+      <div class="qs-row ok" id="tbStatusFlame">🔥 火焰 <span>安全</span></div>
+      <div class="qs-row ok" id="tbStatusShake">💥 振动 <span>安全</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 全屏报警弹窗 ===== -->
+<div class="alarm-overlay" id="alarmOverlay">
+  <div class="alarm-box">
+    <div class="al-icon" id="alIcon">🔥</div>
+    <div class="al-title" id="alTitle">火灾警报！</div>
+    <div class="al-sub" id="alSub">火焰传感器触发，请立即按规程操作！</div>
+    <div class="al-steps" id="alSteps">
+      <b>① 切断主电源</b> — 立即拉下总闸断电<br>
+      <b>② 放下防火隔离门</b> — 关闭通风管道防火阀，隔绝氧气<br>
+      <b>③ 启动灭火装置</b> — 使用CO₂/干粉灭火器（严禁用水）<br>
+      <b>④ 组织人员疏散</b> — 沿安全通道撤离，清点人数<br>
+      <b>⑤ 报警求助</b> — 拨打119，说明"工业现场火灾"<br>
+      <b>⑥ 路口引导</b> — 派员到主要路口引导消防车
+    </div>
+    <button class="al-btn" id="alarmBtn">✅ 已处理，关闭警报</button>
+  </div>
+</div>
+
+<!-- ===== API 设置弹窗 ===== -->
+<div class="api-modal" id="tbApiModal">
+  <div class="am-box">
+    <h3>⚙️ DeepSeek API 设置</h3>
+    <label for="tbApiKey">API Key</label>
+    <input type="password" id="tbApiKey" placeholder="sk-…">
+    <div class="hint">在 <a href="https://platform.deepseek.com/api_keys" target="_blank">DeepSeek Platform</a> 获取</div>
+    <label for="tbModel">模型</label>
+    <select id="tbModel">
+      <option value="deepseek-chat">DeepSeek V3</option>
+      <option value="deepseek-reasoner">DeepSeek R1</option>
+    </select>
+    <div class="am-actions">
+      <button id="tbModCancel">取消</button>
+      <button class="am-save" id="tbModSave">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 监控主内容 ===== -->
+<div class="row">
+
+<div class="col">
+<div class="col-header" style="border-left:3px solid #6a82fb">📦 分拣监控</div>
+<div class="toolbar">
+    <label>COM:</label><input id="lPort" value="COM10">
+    <select id="lBaud"><option value="115200" selected>115200</option></select>
+    <button class="btn btn-c" id="lConn">连接</button>
+    <button class="btn btn-d" id="lDisc" disabled>断开</button>
+    <div class="st"><span class="dot" id="lDot"></span><span id="lSt">未连接</span></div>
+</div>
+
+<div class="card"><h3>🌡️ 温湿度</h3>
+    <div class="th-r">
+        <div class="th-i"><div class="v g" id="lTemp">--</div><div class="l">温度 (°C)</div></div>
+        <div class="th-i"><div class="v b" id="lHumi">--</div><div class="l">湿度 (%)</div></div>
+    </div>
+    <div style="margin-top:6px;height:90px"><canvas id="lTempChart"></canvas></div>
+    <div style="margin-top:3px;height:90px"><canvas id="lHumiChart"></canvas></div>
+</div>
+
+<div class="card"><h3>📷 YOLO · 💡 光照</h3>
+    <div style="display:flex;gap:6px">
+        <div class="yb" style="flex:2"><div class="fr n" id="lFruit">---</div><div class="d" id="lFruitD">等待...</div></div>
+        <div class="yb" style="flex:1"><div id="lLight" style="font-size:20px">--</div><div class="d" id="lLightT">--</div></div>
+    </div>
+</div>
+
+<div class="card"><h3>📊 计数 · 🦾 舵机</h3>
+    <div style="display:flex;gap:6px">
+        <div class="cr" style="flex:2">
+            <div class="c"><div class="n" style="color:#e74c3c" id="lAc">0</div><div class="l">🍎</div></div>
+            <div class="c"><div class="n" style="color:#f1c40f" id="lBc">0</div><div class="l">🍌</div></div>
+            <div class="c"><div class="n" style="color:#ff8c00" id="lOc">0</div><div class="l">🍊</div></div>
+        </div>
+        <div style="flex:1;background:#0b0e17;border-radius:5px;padding:5px;text-align:center">
+            <div style="font-size:18px;font-weight:700;color:#6a82fb" id="lSv">0°</div>
+            <div style="font-size:9px;color:#445">舵机</div>
+        </div>
+    </div>
+</div>
+
+<div class="card"><div class="lb"><div class="lh"><span>📋 COM10</span><button id="lClr">清空</button></div>
+<div class="lg" id="lLog"></div></div></div>
+</div>
+
+<div class="col">
+<div class="col-header" style="border-left:3px solid #fc5c7d">🌡️ 环境监控</div>
+<div class="toolbar">
+    <label>COM:</label><input id="rPort" value="COM11">
+    <select id="rBaud"><option value="115200" selected>115200</option></select>
+    <button class="btn btn-c" id="rConn">连接</button>
+    <button class="btn btn-d" id="rDisc" disabled>断开</button>
+    <div class="st"><span class="dot" id="rDot"></span><span id="rSt">未连接</span></div>
+</div>
+
+<div class="sensor-row">
+    <div class="sensor-card flame-card" id="rFlameCard">
+        <div class="icon">🔥</div>
+        <div class="label">火焰传感器</div>
+        <div class="value" id="rFlameV">—</div>
+        <div class="sub" id="rFlameS">等待数据...</div>
+        <div class="extra"><span>触发: <b id="rFlameCnt">0</b></span><span>最近: <b id="rFlameT">--:--:--</b></span></div>
+    </div>
+    <div class="sensor-card shake-card" id="rShakeCard">
+        <div class="icon">💥</div>
+        <div class="label">振动传感器</div>
+        <div class="value" id="rShakeV">—</div>
+        <div class="sub" id="rShakeS">等待数据...</div>
+        <div class="extra"><span>触发: <b id="rShakeCnt">0</b></span><span>最近: <b id="rShakeT">--:--:--</b></span></div>
+    </div>
+    <div class="sensor-card buzz-card" id="rBuzzCard">
+        <div class="icon">🔊</div>
+        <div class="label">蜂鸣器</div>
+        <div class="value" id="rBuzzV">—</div>
+        <div class="sub" id="rBuzzS">等待数据...</div>
+        <div class="extra"><span>状态: <b id="rBuzzSt">--</b></span></div>
+    </div>
+</div>
+
+<div class="chart-card">
+    <div class="ch-h">
+        <h3>📈 实时曲线</h3>
+        <div class="st"><span><span class="dot-c d-f"></span> 火焰</span><span><span class="dot-c d-s"></span> 振动</span></div>
+    </div>
+    <div class="chart-wrap"><canvas id="rChart"></canvas></div>
+</div>
+
+<div class="chart-card">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="history-section">
+            <div class="h-l"><span>🔥 火焰历史</span><span id="rFlameStat">0/30</span></div>
+            <div class="history-bars" id="rFlameBars"></div>
+        </div>
+        <div class="history-section">
+            <div class="h-l"><span>💥 振动历史</span><span id="rShakeStat">0/30</span></div>
+            <div class="history-bars" id="rShakeBars"></div>
+        </div>
+    </div>
+</div>
+
+<div class="card"><div class="lb"><div class="lh"><span>📋 COM11</span><button id="rClr">清空</button></div>
+<div class="lg" id="rLog"></div></div></div>
+</div>
+
+</div>
+
+<script>
+(function(){
+'use strict';
+
+// ===== 串口面板工厂 =====
+function makePanel(pre) {
+    var $ = function(id) { return document.getElementById(pre + id); };
+    var dom = {
+        port: $('Port'), baud: $('Baud'),
+        conn: $('Conn'), disc: $('Disc'),
+        dot: $('Dot'), st: $('St'),
+        log: $('Log'), clr: $('Clr')
+    };
+    var port = null, reader = null, keep = false, buf = '';
+
+    function log(msg) {
+        dom.log.innerHTML += '<span class="ts">[' + new Date().toLocaleTimeString() + ']</span>' + msg + '\n';
+        dom.log.scrollTop = dom.log.scrollHeight;
+    }
+    function setConn(on) {
+        dom.dot.className = 'dot' + (on ? ' on' : '');
+        dom.st.textContent = on ? '已连接' : '未连接';
+        dom.conn.disabled = on;
+        dom.disc.disabled = !on;
+        if(on) log('已连接 ' + dom.port.value);
+    }
+    function process(text) {
+        for(var i=0; i<text.length; i++) {
+            var c = text[i];
+            if(c === '\n' || c === '\r') {
+                if(buf.length > 0) { parse(buf, dom, log); buf = ''; }
+            } else { buf += c; }
+        }
+    }
+    dom.conn.onclick = async function() {
+        try {
+            port = await navigator.serial.requestPort();
+            await port.open({baudRate:parseInt(dom.baud.value)});
+            setConn(true); keep = true;
+            var decoder = new TextDecoderStream();
+            port.readable.pipeTo(decoder.writable);
+            reader = decoder.readable.getReader();
+            while(keep) {
+                var v = await reader.read();
+                if(v.done) break;
+                if(v.value) process(v.value);
+            }
+        } catch(e) {
+            if(e.name !== 'NotFoundError') log('错误: ' + e.message);
+            setConn(false);
+        } finally {
+            if(reader) { try{reader.cancel()}catch(e){} try{reader.releaseLock()}catch(e){} reader=null; }
+        }
+    };
+    dom.disc.onclick = async function() {
+        keep = false;
+        if(reader) { try{reader.cancel()}catch(e){} try{reader.releaseLock()}catch(e){} reader=null; }
+        if(port) { try{await port.close()}catch(e){} port=null; }
+        if(buf.length>0) { parse(buf, dom, log); buf=''; }
+        setConn(false); log('已断开');
+    };
+    dom.clr.onclick = function() { dom.log.innerHTML = ''; };
+    if(!navigator.serial) dom.conn.disabled = true;
+    else log('就绪');
+    return { dom: dom, log: log };
+}
+
+// ===== 左栏 =====
+var L = makePanel('l');
+var p1 = {
+    temp: document.getElementById('lTemp'), humi: document.getElementById('lHumi'),
+    fruit: document.getElementById('lFruit'), fruitD: document.getElementById('lFruitD'),
+    light: document.getElementById('lLight'), lightT: document.getElementById('lLightT'),
+    ac: document.getElementById('lAc'), bc: document.getElementById('lBc'), oc: document.getElementById('lOc'),
+    sv: document.getElementById('lSv'),
+};
+
+// ===== 左栏图表 =====
+var maxPts = 30;
+var chD = { time: [], temp: [], humi: [] };
+function mkCh(id, color) {
+    return new Chart(document.getElementById(id), {
+        type: 'line',
+        data: { labels: chD.time, datasets: [{ data: [], borderColor: color, backgroundColor: color+'33', tension: 0.3, pointRadius: 0, borderWidth: 2, fill: true }] },
+        options: { responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+            scales: { x: { display: true, ticks: { color: '#445', font: { size: 8 }, maxTicksLimit: 6 } }, y: { display: true, ticks: { color: '#445', font: { size: 8 } } } },
+            plugins: { legend: { display: false } } }
+    });
+}
+var cT = mkCh('lTempChart', '#2ecc71');
+var cH = mkCh('lHumiChart', '#6a82fb');
+function pushTH(t, h) {
+    var n = new Date().toLocaleTimeString();
+    chD.time.push(n); chD.temp.push(t); chD.humi.push(h);
+    if(chD.time.length > maxPts) { chD.time.shift(); chD.temp.shift(); chD.humi.shift(); }
+    cT.data.labels = chD.time; cT.data.datasets[0].data = chD.temp;
+    cH.data.labels = chD.time; cH.data.datasets[0].data = chD.humi;
+    cT.update('none'); cH.update('none');
+}
+
+// ===== 右栏 =====
+var rPort = null, rReader = null, rKeep = false, rBuf = '';
+var rDom = {
+    port: document.getElementById('rPort'), baud: document.getElementById('rBaud'),
+    conn: document.getElementById('rConn'), disc: document.getElementById('rDisc'),
+    dot: document.getElementById('rDot'), st: document.getElementById('rSt'),
+    log: document.getElementById('rLog'), clr: document.getElementById('rClr'),
+};
+function rLog(msg, cls){
+    rDom.log.innerHTML += '<span class="ts">[' + new Date().toLocaleTimeString() + ']</span><span style="color:'+(cls||'#556')+'">'+msg+'</span>\n';
+    rDom.log.scrollTop = rDom.log.scrollHeight;
+}
+function rSetConn(on){
+    rDom.dot.className = 'dot' + (on ? ' on' : '');
+    rDom.st.textContent = on ? '已连接' : '未连接';
+    rDom.conn.disabled = on;
+    rDom.disc.disabled = !on;
+    if(on) rLog('已连接 ' + rDom.port.value);
+}
+function rProcess(text){
+    for(var i=0; i<text.length; i++){
+        var c = text[i];
+        if(c === '\n' || c === '\r'){
+            if(rBuf.length > 0){ parseR(rBuf); rBuf = ''; }
+        } else { rBuf += c; }
+    }
+}
+rDom.conn.onclick = async function(){
+    try{
+        var baud = parseInt(rDom.baud.value);
+        rLog('请求串口设备...');
+        var p = await navigator.serial.requestPort();
+        rLog('打开端口...');
+        await p.open({baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none'});
+        if(!p.readable){ rLog('端口缺少 readable', '#e74c3c'); return; }
+        rPort = p; rSetConn(true);
+        rLog('已连接 ' + baud + ' baud [' + rDom.port.value + ']', '#2ecc71');
+        rKeep = true;
+        (async function(){
+            try{
+                var decoder = new TextDecoderStream();
+                rPort.readable.pipeTo(decoder.writable);
+                rReader = decoder.readable.getReader();
+                while(rKeep){
+                    var v = await rReader.read();
+                    if(v.done) break;
+                    if(v.value) rProcess(v.value);
+                }
+            } catch(e){
+                if(rKeep) rLog('读取错误: ' + e.message, '#e74c3c');
+            } finally {
+                if(rReader) { try{rReader.cancel()}catch(e){} try{rReader.releaseLock()}catch(e){} rReader = null; }
+            }
+        })();
+    } catch(e){
+        if(e.name !== 'NotFoundError') rLog('连接失败: ' + e.message, '#e74c3c');
+        rSetConn(false);
+    }
+};
+rDom.disc.onclick = async function(){
+    rKeep = false;
+    if(rReader) { try{rReader.cancel()}catch(e){} try{rReader.releaseLock()}catch(e){} rReader = null; }
+    if(rPort) { try{await rPort.close()}catch(e){} rPort = null; }
+    if(rBuf.length > 0){ parseR(rBuf); rBuf = ''; }
+    rSetConn(false); rLog('已断开');
+};
+rDom.clr.onclick = function() { rDom.log.innerHTML = ''; };
+if(!navigator.serial) rDom.conn.disabled = true;
+else rLog('就绪 — 点击连接选择串口', '#6a82fb');
+
+var p2 = {
+    flameV: document.getElementById('rFlameV'), flameS: document.getElementById('rFlameS'),
+    flameCard: document.getElementById('rFlameCard'), flameCnt: document.getElementById('rFlameCnt'),
+    flameT: document.getElementById('rFlameT'), flameBars: document.getElementById('rFlameBars'),
+    flameStat: document.getElementById('rFlameStat'),
+    shakeV: document.getElementById('rShakeV'), shakeS: document.getElementById('rShakeS'),
+    shakeCard: document.getElementById('rShakeCard'), shakeCnt: document.getElementById('rShakeCnt'),
+    shakeT: document.getElementById('rShakeT'), shakeBars: document.getElementById('rShakeBars'),
+    shakeStat: document.getElementById('rShakeStat'),
+    buzzV: document.getElementById('rBuzzV'), buzzS: document.getElementById('rBuzzS'),
+    buzzCard: document.getElementById('rBuzzCard'), buzzSt: document.getElementById('rBuzzSt'),
+};
+
+// ===== 右栏图表 =====
+var MAX = 30;
+var rh = { time: Array(MAX).fill(''), flame: Array(MAX).fill(0), shake: Array(MAX).fill(0) };
+var curFlame = 0, curShake = 0, flameTrig = 0, shakeTrig = 0;
+var rCtx = document.getElementById('rChart').getContext('2d');
+var rChart = new Chart(rCtx, {
+    type: 'line',
+    data: {
+        labels: rh.time,
+        datasets: [
+            { label: '🔥 火焰', data: rh.flame, borderColor: '#e74c3c', backgroundColor: 'rgba(231,76,60,0.12)', stepped: true, pointRadius: 0, borderWidth: 2, fill: true, yAxisID: 'y' },
+            { label: '💥 振动', data: rh.shake, borderColor: '#f39c12', backgroundColor: 'rgba(243,156,18,0.12)', stepped: true, pointRadius: 0, borderWidth: 2, fill: true, yAxisID: 'y' },
+        ]
+    },
+    options: {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 200 },
+        scales: {
+            x: { display: true, ticks: { color: '#445', font: { size: 8 }, maxTicksLimit: 8 }, grid: { color: '#1a2440' } },
+            y: { min: -0.1, max: 1.3, ticks: { color: '#556', font: { size: 9 }, stepSize: 1, callback: function(v) { return v===0?'安全':v===1?'触发':''; } }, grid: { color: '#1a2440' } }
+        },
+        plugins: { legend: { labels: { color: '#556', font: { size: 9 }, boxWidth: 12, usePointStyle: true } } }
+    }
+});
+function initBars(){
+    ['flameBars','shakeBars'].forEach(function(k) {
+        var el = document.getElementById('r' + k.charAt(0).toUpperCase() + k.slice(1));
+        el.innerHTML = '';
+        for(var i=0; i<MAX; i++) { var b = document.createElement('div'); b.className = 'bar safe'; el.appendChild(b); }
+    });
+}
+initBars();
+function updBars(){
+    function setB(el, data, onCls) {
+        var bars = el.querySelectorAll('.bar');
+        for(var i=0; i<MAX; i++) bars[i].className = 'bar ' + (data[i] ? onCls : 'safe');
+    }
+    setB(p2.flameBars, rh.flame, 'fire');
+    setB(p2.shakeBars, rh.shake, 'shake');
+    p2.flameStat.textContent = rh.flame.reduce(function(a,b){return a+b;},0) + '/30';
+    p2.shakeStat.textContent = rh.shake.reduce(function(a,b){return a+b;},0) + '/30';
+}
+function pushR(f, s) {
+    var n = new Date().toLocaleTimeString();
+    rh.time.push(n); rh.time.shift();
+    rh.flame.push(f); rh.flame.shift();
+    rh.shake.push(s); rh.shake.shift();
+    rChart.update('none');
+    updBars();
+}
+
+// ===== 解析函数 =====
+function parseR(line) {
+    line = line.trim();
+    if(!line) return;
+    if(line.indexOf('系统启动') >= 0){ rLog(line, '#6a82fb'); return; }
+    var m = line.match(/Flame\s*:\s*(.+)/i);
+    if(m) {
+        var txt = m[1].trim().toLowerCase();
+        var on = txt.indexOf('fire') >= 0 && txt.indexOf('no') < 0;
+        var old = curFlame;
+        curFlame = on ? 1 : 0;
+        p2.flameV.textContent = on ? '有火!' : '安全';
+        p2.flameS.textContent = on ? '⚠️ 检测到火焰!' : '✓ 无火焰';
+        p2.flameCard.className = 'sensor-card flame-card' + (on ? ' active' : '');
+        if(on && !old) { flameTrig++; p2.flameCnt.textContent = flameTrig; p2.flameT.textContent = new Date().toLocaleTimeString(); }
+        pushR(curFlame, curShake);
+        updBuzz();
+        if(on !== old) rLog(on ? '🔥 有火!' : '🔥 安全', on ? '#e74c3c' : '#2ecc71');
+        return;
+    }
+    m = line.match(/Vibration\s*:\s*(.+)/i);
+    if(m) {
+        var txt = m[1].trim().toLowerCase();
+        var on = txt.indexOf('shake') >= 0;
+        var old = curShake;
+        curShake = on ? 1 : 0;
+        p2.shakeV.textContent = on ? '振动!' : '安全';
+        p2.shakeS.textContent = on ? '⚠️ 检测到振动!' : '✓ 无振动';
+        p2.shakeCard.className = 'sensor-card shake-card' + (on ? ' active' : '');
+        if(on && !old) { shakeTrig++; p2.shakeCnt.textContent = shakeTrig; p2.shakeT.textContent = new Date().toLocaleTimeString(); }
+        pushR(curFlame, curShake);
+        updBuzz();
+        if(on !== old) rLog(on ? '💥 振动!' : '💥 安全', on ? '#f39c12' : '#2ecc71');
+        return;
+    }
+    rLog(line, '#556');
+}
+function parse(line, dom, log) {
+    line = line.trim();
+    if(!line) return;
+    log('🔍 收到: ' + line);  // 调试日志
+    var m = line.match(/T\s*:\s*(\d+)\s+H\s*:\s*(\d+)\s+F\s*:\s*(\d+)\s+L\s*:\s*(\d+)/i);
+    if(m) {
+        p1.temp.textContent = m[1]; p1.humi.textContent = m[2];
+        pushTH(parseFloat(m[1]), parseFloat(m[2]));
+        var fv = parseInt(m[3]), lv = parseInt(m[4]);
+        var ym = {0:'---',1:'🍎 APPLE',2:'🍌 BANANA',3:'🍊 ORANGE'};
+        p1.fruit.textContent = ym[fv]||'---';
+        p1.fruit.className = 'fr ' + (fv===1?'a':fv===2?'bn':fv===3?'o':'n');
+        p1.fruitD.textContent = fv===0?'无识别':fv===1?'Apple':fv===2?'Banana':'Orange';
+        p1.light.textContent = lv ? '☀️' : '⚠️';
+        p1.lightT.textContent = lv ? '正常' : '过强';
+        var ang = {0:'0°',1:'0°',2:'70°',3:'140°'};
+        if(fv > 0) p1.sv.textContent = ang[fv]||'0°';
+        var c = line.match(/A\s*:\s*(\d+)\s+B\s*:\s*(\d+)\s+O\s*:\s*(\d+)/i);
+        if(c) { p1.ac.textContent=c[1]; p1.bc.textContent=c[2]; p1.oc.textContent=c[3]; }
+        log('📦 T:'+m[1]+' H:'+m[2]+' F:'+fv);
+        return;
+    }
+    log(line, '#556');
+}
+function updBuzz() {
+    var on = curFlame || curShake;
+    p2.buzzV.textContent = on ? '⚠️ 危险' : '✅ 安全';
+    p2.buzzS.textContent = on ? '蜂鸣器工作中' : '蜂鸣器关闭';
+    p2.buzzCard.className = 'sensor-card buzz-card' + (on ? ' on' : '');
+    p2.buzzSt.textContent = on ? '危险' : '安全';
+}
+
+// ===== AI 聊天 + 报警系统 =====
+(function(){
+var STORAGE_KEY = 'tb_chat_cfg', MSGS_KEY = 'tb_chat_msgs';
+var cfg = { apiKey: '', model: 'deepseek-chat' };
+var msgs = [], streaming = false, abortCtrl = null;
+
+var body = document.getElementById('tbBody');
+var input = document.getElementById('tbInput');
+var sendBtn = document.getElementById('tbSend');
+var apiModal = document.getElementById('tbApiModal');
+var apiKeyIn = document.getElementById('tbApiKey');
+var modelSel = document.getElementById('tbModel');
+
+var SYSTEM_PROMPT = [
+	"你是一个工业安全监控 AI 助手，部署在龙芯1C102 双串口监控系统。",
+	"系统：分拣监控(温湿度/YOLO/光照/计数/舵机) + 环境监控(火焰/振动/蜂鸣器)",
+	"",
+	"### 应急规程 ###",
+	"🌡️ 温度 > 25°C: 建议通风降温，监测趋势防过热",
+	"🔥 火焰触发【严重】: ①断电拉闸 ②关防火阀断氧 ③CO₂/干粉灭火 ④疏散人员 ⑤打119 ⑥路口引导",
+	"💥 振动触发【警告】: ①断非关键电源 ②查结构安全 ③人员撤离 ④确认后恢复 ⑤查误报",
+	"",
+	"✅ 正常时回复: [时间] 🌡️温度|💧湿度|🔥安全|💥安全 → 系统正常"
+].join("\n");
+
+function loadCfg(){
+	try{ var s = JSON.parse(localStorage.getItem(STORAGE_KEY)); if(s) { for(var k in s) cfg[k]=s[k]; } }catch(e){}
+}
+function saveCfg(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); }
+function loadMsgs(){
+	try{ var s = JSON.parse(localStorage.getItem(MSGS_KEY)); if(Array.isArray(s)) msgs = s; }catch(e){}
+}
+function saveMsgs(){ localStorage.setItem(MSGS_KEY, JSON.stringify(msgs)); }
+
+function gd(){
+	function T(id){ var el=document.getElementById(id); return el?el.textContent:'--'; }
+	return {
+		time: new Date().toLocaleString('zh-CN'),
+		temp: T('lTemp'), humi: T('lHumi'), fruit: T('lFruitD'),
+		flame: T('rFlameV'), flameD: T('rFlameS'), flameC: T('rFlameCnt'),
+		shake: T('rShakeV'), shakeD: T('rShakeS'), shakeC: T('rShakeCnt'),
+		buzz: T('rBuzzSt'), lConn: T('lSt'), rConn: T('rSt')
+	};
+}
+function buildCtx(){
+	var d = gd();
+	var r = '[' + d.time + ']\n分拣: 温度=' + d.temp + '°C 湿度=' + d.humi + '% 识别=' + d.fruit + ' 串口=' + d.lConn + '\n环境: 火焰=' + d.flame + '(' + d.flameD + ') 振动=' + d.shake + '(' + d.shakeD + ') 蜂鸣=' + d.buzz + ' 串口=' + d.rConn;
+	var t = parseFloat(d.temp);
+	var a = [];
+	if(!isNaN(t) && t>25) a.push('温度>25°C');
+	if(d.flame.indexOf('有火')>=0) a.push('火焰触发');
+	if(d.shake.indexOf('振动')>=0) a.push('振动触发');
+	if(a.length) r += '\n警报: ' + a.join(' | ');
+	return r;
+}
+
+function scrollBtm(){ body.scrollTop = body.scrollHeight; }
+function renderMsgs(){
+	body.innerHTML = '';
+	if(!msgs.length){
+		body.innerHTML = '<div class="ch-welcome"><div class="icon">🛡️</div><p>能读取传感器数据的 AI 安全助手。<br>点击 ⚙️ 设置 API Key 后开始对话。</p></div>';
+		return;
+	}
+	for(var i=0; i<msgs.length; i++) appendBubble(msgs[i].role, msgs[i].content);
+}
+function appendBubble(role, content){
+	var w = body.querySelector('.ch-welcome'); if(w) w.remove();
+	var d = document.createElement('div');
+	d.className = 'ch-msg ' + role;
+	d.innerHTML = '<div class="ch-av">' + (role==='user'?'👤':'🛡️') + '</div><div class="ch-bb"></div>';
+	d.querySelector('.ch-bb').textContent = content;
+	body.appendChild(d); scrollBtm();
+	return d;
+}
+function appendStreamBubble(){
+	var w = body.querySelector('.ch-welcome'); if(w) w.remove();
+	var ex = body.querySelector('.ch-msg.typing'); if(ex) ex.remove();
+	var d = document.createElement('div');
+	d.className = 'ch-msg ai typing';
+	d.innerHTML = '<div class="ch-av">🛡️</div><div class="ch-bb"></div>';
+	body.appendChild(d); scrollBtm();
+	return d;
+}
+function updUI(){
+	var k = !!cfg.apiKey;
+	input.disabled = !k || streaming;
+	sendBtn.disabled = !k || streaming || !input.value.trim();
+}
+
+async function callDS(userMsg, injectCtx){
+	streaming = true; updUI();
+	abortCtrl = new AbortController();
+	var apiMsgs = [{ role: 'system', content: SYSTEM_PROMPT }];
+	if(injectCtx !== false) apiMsgs.push({ role: 'system', content: buildCtx() });
+	for(var i=0; i<msgs.length; i++) apiMsgs.push({ role: msgs[i].role, content: msgs[i].content });
+	apiMsgs.push({ role: 'user', content: userMsg });
+	msgs.push({role:'user',content:userMsg});
+	appendBubble('user', userMsg);
+	saveMsgs();
+	var sb = appendStreamBubble();
+	var bel = sb.querySelector('.ch-bb');
+	var full = '';
+	try{
+		var r = await fetch('https://api.deepseek.com/v1/chat/completions', {
+			method:'POST',
+			headers:{'Content-Type':'application/json','Authorization':'Bearer ' + cfg.apiKey},
+			body:JSON.stringify({model:cfg.model, max_tokens:4096, stream:true, messages:apiMsgs}),
+			signal:abortCtrl.signal
+		});
+		if(!r.ok){
+			var e = await r.json().catch(function(){return {};});
+			throw new Error(e.error?.message || 'HTTP ' + r.status);
+		}
+		var reader = r.body.getReader();
+		var dec = new TextDecoder();
+		while(true){
+			var result = await reader.read();
+			if(result.done) break;
+			var chunk = dec.decode(result.value, {stream:true});
+			var lines = chunk.split('\n');
+			for(var j=0; j<lines.length; j++){
+				if(lines[j].indexOf('data: ') !== 0) continue;
+				var jsonStr = lines[j].slice(6);
+				if(jsonStr === '[DONE]') continue;
+				try{
+					var data = JSON.parse(jsonStr);
+					var delta = data.choices?.[0]?.delta?.content;
+					if(delta){ full += delta; bel.textContent = full; scrollBtm(); }
+				}catch(e2){}
+			}
+		}
+		sb.classList.remove('typing');
+		msgs.push({role:'assistant',content:full});
+		saveMsgs();
+	}catch(e){
+		if(e.name === 'AbortError'){ sb.remove(); }
+		else{ sb.classList.remove('typing'); bel.textContent = '❌ ' + e.message; msgs.push({role:'assistant',content:'[错误] ' + e.message}); }
+		saveMsgs();
+	}finally{
+		streaming = false; abortCtrl = null; updUI();
+	}
+}
+
+function doQuick(prompt){ callDS(prompt.replace('{CTX}', buildCtx()), true); }
+
+// ===== 更新左侧传感器面板 =====
+function updateSensorPanel(){
+	var d = gd();
+	var temp = parseFloat(d.temp);
+	function setRow(rowId, valId, cls, val){
+		var row = document.getElementById(rowId);
+		var vel = document.getElementById(valId);
+		if(row) row.className = 'clk-row ' + cls;
+		if(vel && val !== undefined) vel.textContent = val;
+	}
+	var tCls = 'safe';
+	if(!isNaN(temp) && temp > 30) tCls = 'hot';
+	else if(!isNaN(temp) && temp > 25) tCls = 'warm';
+	setRow('tbRowTemp', 'tbValTemp', tCls, d.temp + '°C');
+	setRow('tbRowHumi', 'tbValHumi', 'safe', d.humi + '%');
+	var flameOn = d.flame.indexOf('有火') >= 0;
+	setRow('tbRowFlame', 'tbValFlame', flameOn ? 'danger' : 'safe', flameOn ? '⚠️有火' : '安全');
+	var shakeOn = d.shake.indexOf('振动') >= 0;
+	setRow('tbRowShake', 'tbValShake', shakeOn ? 'warn' : 'safe', shakeOn ? '⚠️振动' : '安全');
+	setRow('tbRowFruit', 'tbValFruit', 'safe', d.fruit);
+	var anyConn = d.lConn === '已连接' || d.rConn === '已连接';
+	setRow('tbRowConn', 'tbValConn', 'safe', anyConn ? '已连接' : '未连接');
+
+	// 右侧状态栏
+	var ts = document.getElementById('tbStatusTemp');
+	if(ts) ts.className = 'qs-row ' + tCls;
+	var ts2 = document.getElementById('tbStatusFlame');
+	if(ts2) ts2.className = 'qs-row ' + (flameOn ? 'alarm' : 'ok');
+	var ts3 = document.getElementById('tbStatusShake');
+	if(ts3) ts3.className = 'qs-row ' + (shakeOn ? 'alarm' : 'ok');
+}
+setInterval(updateSensorPanel, 2000);
+updateSensorPanel();
+
+// ===== 时钟 =====
+function updateClock(){
+	var n = new Date();
+	document.getElementById('tbClock').textContent = n.toLocaleTimeString('zh-CN', {hour12:false});
+	document.getElementById('tbDate').textContent = n.getFullYear() + '年' + (n.getMonth()+1) + '月' + n.getDate() + '日 周' + ['日','一','二','三','四','五','六'][n.getDay()];
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ===== 全屏报警系统 =====
+var alarmActive = false;
+var alarmOverlay = document.getElementById('alarmOverlay');
+var alarmBtn = document.getElementById('alarmBtn');
+
+function showAlarm(type){
+	if(alarmActive) return;
+	alarmActive = true;
+	var icon = document.getElementById('alIcon');
+	var title = document.getElementById('alTitle');
+	var sub = document.getElementById('alSub');
+	var steps = document.getElementById('alSteps');
+
+	if(type === 'flame'){
+		icon.textContent = '🔥';
+		title.textContent = '⚡ 火灾警报！';
+		sub.textContent = '火焰传感器触发，立即按规程操作！';
+		steps.innerHTML =
+			'<b>① 切断主电源</b> — 立即拉下总闸断电，关闭所有非必要设备<br>' +
+			'<b>② 放下防火隔离门</b> — 关闭通风管道防火阀，完全隔绝氧气供应<br>' +
+			'<b>③ 启动灭火装置</b> — 使用CO₂/干粉灭火器（⚠️ 严禁用水）<br>' +
+			'<b>④ 组织人员疏散</b> — 沿绿色安全通道撤离，清点人数<br>' +
+			'<b>⑤ 报警求助</b> — 拨打119，明确说明"工业现场发生火灾"<br>' +
+			'<b>⑥ 路口引导</b> — 派员到主要路口引导消防车进入<br>' +
+			'<b>⑦ 善后处理</b> — 保护现场，配合事故调查';
+		alarmBtn.className = 'al-btn';
+	} else if(type === 'shake'){
+		icon.textContent = '💥';
+		title.textContent = '⚡ 地震/冲击警报！';
+		sub.textContent = '振动传感器触发，可能有地震或冲击发生！';
+		steps.innerHTML =
+			'<b>① 立即断电</b> — 若振动持续，切断非关键设备电源<br>' +
+			'<b>② 检查结构安全</b> — 检查承重墙、货架、设备固定状态<br>' +
+			'<b>③ 人员撤离</b> — 远离货架/高柜/窗户，到空旷地带<br>' +
+			'<b>④ 确认安全后恢复</b> — 逐步恢复设备，检查损坏情况<br>' +
+			'<b>⑤ 排查误报</b> — 检查振动传感器是否因其他原因触发';
+		alarmBtn.className = 'al-btn';
+	}
+	alarmOverlay.className = 'alarm-overlay show';
+
+	// 同时给 AI 发报警消息
+	if(cfg.apiKey){
+		var ts = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+		if(type === 'flame'){
+			doQuick('🔥【严重火灾警报】' + ts + '\n\n{CTX}\n\n请输出火灾应急响应规程，按①~⑦步骤详细列出。');
+		} else {
+			doQuick('💥【振动冲击警报】' + ts + '\n\n{CTX}\n\n请输出地震/冲击应急规程，按①~⑤步骤详细列出。');
+		}
+	}
+}
+
+alarmBtn.onclick = function(){
+	alarmOverlay.className = 'alarm-overlay';
+	alarmActive = false;
+};
+
+// ===== 自动巡检（5秒间隔，更快响应）=====
+var lastAlertKey = '';
+setInterval(function(){
+	if(!cfg.apiKey) return;
+	var d = gd();
+	var t = parseFloat(d.temp);
+	var fOn = d.flame.indexOf('有火') >= 0;
+	var sOn = d.shake.indexOf('振动') >= 0;
+	var key = 'ok';
+
+	// 火焰 → 最高优先级
+	if(fOn){ key = 'flame'; showAlarm('flame'); }
+	else if(sOn){ key = 'shake'; showAlarm('shake'); }
+	else if(!isNaN(t) && t > 25){
+		key = 'hot';
+		if(key !== lastAlertKey){
+			var ts = new Date().toLocaleTimeString('zh-CN', {hour12:false});
+			doQuick('⚠️【温度偏高】' + ts + ' ' + d.temp + '°C > 25°C\n\n{CTX}\n\n请给出通风降温措施和温控建议。');
+		}
+	}
+	lastAlertKey = key;
+}, 5000);
+
+// ===== 事件绑定 =====
+document.getElementById('tbApiBtn').onclick = function(){
+	apiKeyIn.value = cfg.apiKey;
+	modelSel.value = cfg.model;
+	apiModal.className = 'api-modal show';
+};
+document.getElementById('tbModCancel').onclick = function(){ apiModal.className = 'api-modal'; };
+document.getElementById('tbModSave').onclick = function(){
+	cfg.apiKey = apiKeyIn.value.trim();
+	cfg.model = modelSel.value;
+	saveCfg();
+	apiModal.className = 'api-modal';
+	updUI();
+};
+apiModal.onclick = function(e){ if(e.target === apiModal) apiModal.className = 'api-modal'; };
+document.getElementById('tbClrBtn').onclick = function(){
+	if(msgs.length && confirm('清空对话？')){ msgs=[]; saveMsgs(); renderMsgs(); }
+};
+input.onkeydown = function(e){
+	if(e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); doSend(); }
+};
+input.oninput = function(){ updUI(); };
+sendBtn.onclick = function(){
+	if(streaming){ if(abortCtrl) abortCtrl.abort(); }
+	else doSend();
+};
+function doSend(){
+	var t = input.value.trim();
+	if(!t || !cfg.apiKey) return;
+	input.value = '';
+	callDS(t, true);
+}
+
+document.getElementById('tbBtnA').onclick = function(){
+	if(!cfg.apiKey){ alert('请先设置 API Key'); return; }
+	doQuick('分析数据并评估安全：{CTX}\n1)有无疑常 2)具体步骤 3)正常则给运维建议');
+};
+document.getElementById('tbBtnR').onclick = function(){
+	if(!cfg.apiKey){ alert('请先设置 API Key'); return; }
+	doQuick('生成安全巡检报告：{CTX}\n格式：1)时间 2)摘要 3)风险等级 4)措施 5)下次建议');
+};
+document.getElementById('tbBtnAdv').onclick = function(){
+	if(!cfg.apiKey){ alert('请先设置 API Key'); return; }
+	doQuick('基于数据给3条运维建议：{CTX}\n每条含：问题、措施、优先级');
+};
+
+loadCfg(); loadMsgs(); renderMsgs(); updUI();
+})();
+
+})();
+</script>
+</body>
+</html>
